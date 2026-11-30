@@ -549,7 +549,10 @@ for mod, key in [("openff.toolkit", "has_openff"), ("pdbfixer", "has_pdbfixer"),
         pass
 print(json.dumps(out))
 "#;
-    let Ok(output) = Command::new(&py).arg("-c").arg(probe).output() else {
+    let Ok(output) = dock_engine::proc::output_with_timeout_s(
+        Command::new(&py).arg("-c").arg(probe),
+        dock_engine::proc::PROBE_TIMEOUT_S,
+    ) else {
         return MdEnvStatus {
             python_path: py_str,
             available: false,
@@ -771,10 +774,10 @@ pub fn run_md_validation(cfg: &MdValidateConfig) -> Result<MdValidateReport, MdE
         return Err(MdError::EnvNotFound(py.display().to_string()));
     }
 
-    let out = Command::new(&py)
-        .arg(&script_path)
-        .arg(&config_path)
-        .output()?;
+    let out = dock_engine::proc::output_with_timeout_s(
+        Command::new(&py).arg(&script_path).arg(&config_path),
+        dock_engine::proc::MD_TIMEOUT_S,
+    )?;
     if !out.status.success() {
         return Err(MdError::ExecutionFailed {
             code: out.status.code(),

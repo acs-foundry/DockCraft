@@ -126,7 +126,10 @@ pub fn check_gnina_env(override_path: Option<&Path>) -> GninaEnvStatus {
         };
     };
     let bin_str = bin.display().to_string();
-    match Command::new(&bin).arg("--version").output() {
+    match dock_engine::proc::output_with_timeout_s(
+        Command::new(&bin).arg("--version"),
+        dock_engine::proc::PROBE_TIMEOUT_S,
+    ) {
         Ok(out) if out.status.success() => {
             let combined = format!(
                 "{} {}",
@@ -307,7 +310,8 @@ pub fn run_gnina_rescore(
         cmd.arg("--no_gpu");
     }
 
-    let out = cmd.output()?;
+    let out =
+        dock_engine::proc::output_with_timeout_s(&mut cmd, dock_engine::proc::RESCORE_TIMEOUT_S)?;
     if !out.status.success() {
         return Err(CnnRescoreError::ExecutionFailed {
             code: out.status.code(),

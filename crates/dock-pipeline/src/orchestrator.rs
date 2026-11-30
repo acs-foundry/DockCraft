@@ -1407,18 +1407,19 @@ fn find_installed_tool(bin: &str) -> Option<PathBuf> {
 }
 
 fn probe_version(exe: &Path) -> String {
-    Command::new(exe)
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".to_string())
+    dock_engine::proc::output_with_timeout_s(
+        Command::new(exe).arg("--version"),
+        dock_engine::proc::PROBE_TIMEOUT_S,
+    )
+    .ok()
+    .filter(|o| o.status.success())
+    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    .filter(|s| !s.is_empty())
+    .unwrap_or_else(|| "unknown".to_string())
 }
 
 fn run_checked_cmd(stage: &str, cmd: &mut Command) -> Result<(), OrchestratorError> {
-    let out = cmd.output()?;
+    let out = dock_engine::proc::output_with_timeout_s(cmd, dock_engine::proc::DOCK_TIMEOUT_S)?;
     if !out.status.success() {
         return Err(OrchestratorError::StageFailed {
             stage: stage.to_string(),

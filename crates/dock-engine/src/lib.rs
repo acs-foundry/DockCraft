@@ -3,6 +3,7 @@
 pub mod constraints;
 pub mod external;
 pub mod grid;
+pub mod proc;
 pub mod search;
 pub mod vina;
 

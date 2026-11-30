@@ -418,14 +418,15 @@ fn evaluate_sdf_with_admetcraft(
     let Some(ac) = find_sibling_cli("admetcraft-cli") else {
         return map;
     };
-    let ok = Command::new(&ac)
-        .arg("batch")
+    let mut cmd = Command::new(&ac);
+    cmd.arg("batch")
         .arg(sdf_path)
         .arg("--out")
         .arg(out_json)
-        .args(["--format", "json", "--tpp", tpp])
-        .output()
-        .is_ok_and(|o| o.status.success());
+        .args(["--format", "json", "--tpp", tpp]);
+    let ok =
+        dock_engine::proc::output_with_timeout_s(&mut cmd, dock_engine::proc::RESCORE_TIMEOUT_S)
+            .is_ok_and(|o| o.status.success());
     if !ok {
         return map;
     }
@@ -518,11 +519,12 @@ fn probe_chemcraft_retro(smiles: &str, name: &str) -> (Option<usize>, Option<f64
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
             .collect::<String>()
     ));
-    let Ok(out) = Command::new(&cc)
-        .args(["retro", smiles, "--name", name, "--top", "1"])
+    let mut cmd = Command::new(&cc);
+    cmd.args(["retro", smiles, "--name", name, "--top", "1"])
         .arg("--out-json")
-        .arg(&tmp_json)
-        .output()
+        .arg(&tmp_json);
+    let Ok(out) =
+        dock_engine::proc::output_with_timeout_s(&mut cmd, dock_engine::proc::RESCORE_TIMEOUT_S)
     else {
         return (None, None);
     };

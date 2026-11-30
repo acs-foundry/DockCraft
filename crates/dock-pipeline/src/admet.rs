@@ -474,16 +474,18 @@ pub fn evaluate_admet(mol: &Molecule3D) -> AdmetProfile {
 /// Optional discovery hook for sibling `admetcraft-cli` binary if installed on `$PATH`.
 #[must_use]
 pub fn detect_sibling_clis() -> (bool, bool) {
-    let has_admet = Command::new("admetcraft-cli")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    let has_chem = Command::new("chemcraft-cli")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
+    let has_admet = dock_engine::proc::output_with_timeout_s(
+        Command::new("admetcraft-cli").arg("--version"),
+        dock_engine::proc::PROBE_TIMEOUT_S,
+    )
+    .map(|o| o.status.success())
+    .unwrap_or(false);
+    let has_chem = dock_engine::proc::output_with_timeout_s(
+        Command::new("chemcraft-cli").arg("--version"),
+        dock_engine::proc::PROBE_TIMEOUT_S,
+    )
+    .map(|o| o.status.success())
+    .unwrap_or(false);
     (has_admet, has_chem)
 }
 

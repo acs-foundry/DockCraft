@@ -43,11 +43,12 @@ pub fn detect_available_external_engines() -> Vec<ExternalEngineKind> {
     ]
     .into_iter()
     .filter(|kind| {
-        Command::new(kind.binary_name())
-            .arg("--version")
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
+        crate::proc::output_with_timeout_s(
+            Command::new(kind.binary_name()).arg("--version"),
+            crate::proc::PROBE_TIMEOUT_S,
+        )
+        .map(|o| o.status.success())
+        .unwrap_or(false)
     })
     .collect()
 }
@@ -70,8 +71,8 @@ pub fn run_external_docking(
     std::fs::write(&lig_path, write_pdbqt_ligand(ligand))
         .map_err(|e| DockError::ExternalEngine(e.to_string()))?;
 
-    let output = Command::new(kind.binary_name())
-        .arg("--receptor")
+    let mut cmd = Command::new(kind.binary_name());
+    cmd.arg("--receptor")
         .arg(&rec_path)
         .arg("--ligand")
         .arg(&lig_path)
@@ -92,8 +93,8 @@ pub fn run_external_docking(
         .arg("--num_modes")
         .arg(num_modes.to_string())
         .arg("--out")
-        .arg(&out_path)
-        .output()
+        .arg(&out_path);
+    let output = crate::proc::output_with_timeout_s(&mut cmd, crate::proc::DOCK_TIMEOUT_S)
         .map_err(|e| {
             DockError::ExternalEngine(format!("failed to spawn {}: {e}", kind.binary_name()))
         })?;

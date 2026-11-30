@@ -106,7 +106,8 @@ pub struct CoFoldConfig {
     pub reference_ligand_path: Option<PathBuf>,
     /// Optional explicit executable path (`boltz` or `chai-lab` / python wrapper).
     pub bin_override: Option<PathBuf>,
-    /// Mandatory bounded wall-clock timeout in seconds (`10..=86400`; closes audit finding F3-23).
+    /// Mandatory bounded wall-clock timeout in seconds (`10..=86400`). Part of audit finding
+    /// F3-23; the other external processes use `dock_engine::proc` (see its per-tool deadlines).
     #[serde(default = "default_cofold_timeout_s")]
     pub timeout_s: u64,
     pub dry_run: bool,
@@ -521,7 +522,10 @@ pub fn check_cofold_env(backend: CoFoldBackend, override_bin: Option<&Path>) -> 
             ),
         };
     };
-    let out = Command::new(&bin).arg("--help").output();
+    let out = dock_engine::proc::output_with_timeout_s(
+        Command::new(&bin).arg("--help"),
+        dock_engine::proc::PROBE_TIMEOUT_S,
+    );
     match out {
         Ok(o) if o.status.success() => {
             let first = String::from_utf8_lossy(&o.stdout)

@@ -386,7 +386,10 @@ for mod, key in [("openff.toolkit", "openff"), ("rdkit", "rdkit"), ("pymbar", "p
         pass
 print(json.dumps(out))
 "#;
-    let Ok(output) = Command::new(&py).arg("-c").arg(probe).output() else {
+    let Ok(output) = dock_engine::proc::output_with_timeout_s(
+        Command::new(&py).arg("-c").arg(probe),
+        dock_engine::proc::PROBE_TIMEOUT_S,
+    ) else {
         return FepEnvStatus {
             python_path: py_str,
             openmm_available: false,
@@ -686,10 +689,10 @@ pub fn run_fep_network(cfg: &FepConfig) -> Result<FepReport, FepError> {
         return Err(FepError::EnvNotFound(py.display().to_string()));
     }
 
-    let out = Command::new(&py)
-        .arg(&script_path)
-        .arg(&config_path)
-        .output()?;
+    let out = dock_engine::proc::output_with_timeout_s(
+        Command::new(&py).arg(&script_path).arg(&config_path),
+        dock_engine::proc::MD_TIMEOUT_S,
+    )?;
     if !out.status.success() {
         return Err(FepError::ExecutionFailed {
             code: out.status.code(),
