@@ -776,6 +776,18 @@ enum Commands {
         #[arg(long)]
         module: Option<String>,
     },
+    /// Build a phenotype-anchored docking selectivity & anti-target panel brief from CraftBio KB Layer 1/2 overlays
+    KbBrief {
+        /// Target HGNC/UniProt symbol (e.g. `STAT3`, `JAK2`, `SLC22A6`)
+        #[arg(long)]
+        target: String,
+        /// Optional `BiologicalContext v2` JSON file (falls back to active suite session if omitted)
+        #[arg(long)]
+        context_json: Option<PathBuf>,
+        /// Optional `.kbpack.zip` overlay path(s); defaults to `$CRAFT_DATA_DIR/knowledge/overlays/`
+        #[arg(long)]
+        kb_overlay: Vec<PathBuf>,
+    },
     /// Start the hardened JSON-RPC 2.0 MCP server
     Mcp {
         #[arg(long)]
@@ -2691,6 +2703,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )?;
                 println!("Craft Link v1 → BiomolCraft: {reply}");
             }
+        }
+        Commands::KbBrief {
+            target,
+            context_json,
+            kb_overlay,
+        } => {
+            let cwd = std::env::current_dir()?;
+            let sb = craftbio_sandbox::PathSandbox::new(
+                Some(cwd),
+                None,
+                craftbio_sandbox::DEFAULT_MAX_FILE_BYTES,
+            )?;
+            let ctx = craftbio_kb::load_context_or_session(&sb, context_json.as_deref())?;
+            let (kb, warnings) = craftbio_kb::mount_kb_overlays_or_default(&sb, &kb_overlay)?;
+            let brief = craftbio_kb::kb_docking_selectivity_brief(&kb, &target, ctx.as_ref());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "kb_brief": brief,
+                    "mount_warnings": warnings,
+                }))?
+            );
         }
         Commands::Mcp {
             read_root,

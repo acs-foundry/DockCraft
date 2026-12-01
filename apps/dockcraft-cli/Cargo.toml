@@ -16,6 +16,8 @@ hyde-scorer = { path = "../../crates/hyde-scorer" }
 pharm-core = { path = "../../crates/pharm-core" }
 prot-prep = { path = "../../crates/prot-prep" }
 dock-pipeline = { path = "../../crates/dock-pipeline" }
+craftbio-kb = { workspace = true }
+craftbio-sandbox = { workspace = true }
 craftbio-scene = { workspace = true }
 craftbio-compute = { workspace = true }
 clap = { workspace = true }
