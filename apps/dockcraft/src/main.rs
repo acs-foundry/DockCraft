@@ -9,11 +9,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
+use craftbio_kb::kb_docking_selectivity_brief;
 use craftbio_ui::craft_dialogs::{Answer, Dialogs, FileDialog};
 use craftbio_ui::craft_settings::{Settings, SettingsStore};
 use craftbio_ui::{
-    AppAccent, CommonUiPrefs, CraftBioTheme, ThemeMode, WindowConfig, build_viewport,
-    dialogs_for_egui, open_settings, open_structure_file, save_file, status_bar,
+    AppAccent, CommonUiPrefs, CraftBioTheme, KbRuntimeCache, ThemeMode, WindowConfig,
+    build_viewport, dialogs_for_egui, launch_suite_tool, open_settings, open_structure_file,
+    render_kb_docking_brief, render_suite_ribbon_with_actions, save_file, status_bar,
     theme_toggle_button, titlebar_pref,
 };
 use dialogs::{DockCraftProject, launch_admetcraft_handoff, launch_chemcraft_with_path};
@@ -295,6 +297,8 @@ struct DockCraftApp {
     scene_dirty: bool,
     workspace: WorkspaceWindows,
     tutorial_state: TutorialState,
+    kb_cache: KbRuntimeCache,
+    kb_target_query: String,
 }
 
 impl DockCraftApp {
@@ -378,7 +382,17 @@ impl DockCraftApp {
             scene_dirty: true,
             workspace: WorkspaceWindows::default(),
             tutorial_state: TutorialState::default(),
+            kb_cache: KbRuntimeCache::load_local(),
+            kb_target_query: "STAT3".to_string(),
         };
+        if let Some(tgt) = app
+            .kb_cache
+            .shared_context
+            .as_ref()
+            .and_then(|s| s.active_target.clone())
+        {
+            app.kb_target_query = tgt;
+        }
         app.detect_pockets_now();
         if let Some(path) = startup.file {
             app.open_startup_path(&path);
@@ -1573,11 +1587,19 @@ impl DockCraftApp {
                         self.load_blueprint_from_path(&p);
                     }
                 }
+                (DockDialogAction::SaveProjectAs, Answer::Saved { path, .. }) => {
+                    self.remember_parent(&path);
+                    self.write_project_to_path(&path);
+                }
                 (DockDialogAction::SaveProjectAs, Answer::Paths(paths)) => {
                     if let Some(p) = paths.into_iter().next() {
                         self.remember_parent(&p);
                         self.write_project_to_path(&p);
                     }
+                }
+                (DockDialogAction::SaveBlueprint, Answer::Saved { path, .. }) => {
+                    self.remember_parent(&path);
+                    self.write_blueprint_to_path(&path);
                 }
                 (DockDialogAction::SaveBlueprint, Answer::Paths(paths)) => {
                     if let Some(p) = paths.into_iter().next() {
@@ -1585,11 +1607,19 @@ impl DockCraftApp {
                         self.write_blueprint_to_path(&p);
                     }
                 }
+                (DockDialogAction::SavePrepAudit, Answer::Saved { path, .. }) => {
+                    self.remember_parent(&path);
+                    self.write_prep_audit_to_path(&path);
+                }
                 (DockDialogAction::SavePrepAudit, Answer::Paths(paths)) => {
                     if let Some(p) = paths.into_iter().next() {
                         self.remember_parent(&p);
                         self.write_prep_audit_to_path(&p);
                     }
+                }
+                (DockDialogAction::SavePosesSdf, Answer::Saved { path, .. }) => {
+                    self.remember_parent(&path);
+                    self.write_poses_sdf_to_path(&path);
                 }
                 (DockDialogAction::SavePosesSdf, Answer::Paths(paths)) => {
                     if let Some(p) = paths.into_iter().next() {
@@ -1597,17 +1627,29 @@ impl DockCraftApp {
                         self.write_poses_sdf_to_path(&p);
                     }
                 }
+                (DockDialogAction::SaveReceptorPdb, Answer::Saved { path, .. }) => {
+                    self.remember_parent(&path);
+                    self.write_receptor_pdb_to_path(&path);
+                }
                 (DockDialogAction::SaveReceptorPdb, Answer::Paths(paths)) => {
                     if let Some(p) = paths.into_iter().next() {
                         self.remember_parent(&p);
                         self.write_receptor_pdb_to_path(&p);
                     }
                 }
+                (DockDialogAction::SaveCampaignCsv, Answer::Saved { path, .. }) => {
+                    self.remember_parent(&path);
+                    self.write_campaign_csv_to_path(&path);
+                }
                 (DockDialogAction::SaveCampaignCsv, Answer::Paths(paths)) => {
                     if let Some(p) = paths.into_iter().next() {
                         self.remember_parent(&p);
                         self.write_campaign_csv_to_path(&p);
                     }
+                }
+                (DockDialogAction::SaveInterop { pymol }, Answer::Saved { path, .. }) => {
+                    self.remember_parent(&path);
+                    self.write_interop_to_path(&path, pymol);
                 }
                 (DockDialogAction::SaveInterop { pymol }, Answer::Paths(paths)) => {
                     if let Some(p) = paths.into_iter().next() {
@@ -1621,7 +1663,7 @@ impl DockCraftApp {
                 (_, Answer::Unavailable(why)) => {
                     self.status_line = format!("Native dialog unavailable: {why}");
                 }
-                (_, Answer::Message(_)) => {}
+                (_, Answer::Message(_) | Answer::Saved { .. }) => {}
             }
         }
     }
@@ -2742,6 +2784,21 @@ impl eframe::App for DockCraftApp {
         self.sync_viewport_payload();
 
         // 1. Unified Craft Menu Bar
+        // 0. Dynamic CraftBio Suite Ribbon
+        egui::Panel::top("craftbio_suite_ribbon").show(ui, |ui| {
+            let act = render_suite_ribbon_with_actions(ui, "dockcraft", &self.kb_cache.ribbon);
+            if act.refresh_requested {
+                self.kb_cache.reload();
+                self.status_line = "Reloaded CraftBio Suite registry & KB overlays.".to_string();
+            }
+            if let Some(tool_id) = act.clicked_tool {
+                match launch_suite_tool(&tool_id) {
+                    Ok(msg) => self.status_line = msg,
+                    Err(err) => self.status_line = format!("Suite launcher: {err}"),
+                }
+            }
+        });
+
         egui::Panel::top("craft_menu_bar").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.label(
@@ -3182,6 +3239,25 @@ impl eframe::App for DockCraftApp {
                         self.ui_hyde_audit_miniapp(ui);
                         ui.separator();
                         self.ui_inspirator_admet_miniapp(ui);
+                        ui.separator();
+                        egui::CollapsingHeader::new("KB Selectivity, Decoys & Anti-Targets")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label("Target:");
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut self.kb_target_query)
+                                            .desired_width(120.0)
+                                            .hint_text("e.g. STAT3"),
+                                    );
+                                });
+                                let brief = kb_docking_selectivity_brief(
+                                    &self.kb_cache.kb,
+                                    &self.kb_target_query,
+                                    self.kb_cache.active_context(),
+                                );
+                                render_kb_docking_brief(ui, &brief, AppAccent::DOCK_VIOLET.color32());
+                            });
                     });
                 });
         }
