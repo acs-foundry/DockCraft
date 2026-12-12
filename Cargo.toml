@@ -15,7 +15,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
@@ -42,25 +42,24 @@ wgpu = "30"
 egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
 egui-wgpu = "0.37"
 eframe = "0.37"
-# CraftBio shared foundation (pinned v2.3.0 release tag aligned with ArtCraft).
-craftbio-kb = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.3.0" }
-craftbio-sandbox = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.3.0" }
-craftbio-scene = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.3.0" }
-craftbio-report = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.3.0" }
-craftbio-compute = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.3.0" }
-craftbio-ui = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.3.0" }
+# CraftBio shared foundation (pinned v2.5.0 release tag aligned with ArtCraft).
+craftbio-kb = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.5.0" }
+craftbio-sandbox = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.5.0" }
+craftbio-scene = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.5.0" }
+craftbio-report = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.5.0" }
+craftbio-compute = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.5.0" }
+craftbio-ui = { git = "https://github.com/acs-foundry/craftbio-libs", tag = "v2.5.0" }
 
 [patch.crates-io]
-ecolor = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-emath = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-epaint = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-egui = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-egui-winit = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-eframe = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
-winit = { git = "https://github.com/storytold/winit.git", rev = "0dfcec0eb62fda5904137a63a6dd0c3d83295f45" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
 
 [profile.release]
 overflow-checks = true

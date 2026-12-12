@@ -2733,7 +2733,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             bind,
             auth_token,
         } => {
-            let sandbox = PathSandbox::new(read_root, write_root, DEFAULT_MAX_FILE_BYTES)?;
+            let (eff_read, eff_write) =
+                craftbio_sandbox::resolve_sandbox_roots("DOCKCRAFT", read_root, write_root);
+            let sandbox = PathSandbox::new(eff_read, eff_write, DEFAULT_MAX_FILE_BYTES)?;
             match transport {
                 McpTransport::Stdio => mcp::serve_stdio(&sandbox)?,
                 McpTransport::Tcp => {

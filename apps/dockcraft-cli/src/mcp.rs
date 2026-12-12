@@ -45,12 +45,15 @@ pub struct SessionState {
 }
 
 fn json_err(id: Value, code: i64, message: impl Into<String>) -> Value {
+    let msg = message.into();
+    let data = craftbio_report::McpErrorDetail::classify_common(&msg).to_json_value();
     json!({
         "jsonrpc": "2.0",
         "id": id,
         "error": {
             "code": code,
-            "message": message.into()
+            "message": msg,
+            "data": data
         }
     })
 }
