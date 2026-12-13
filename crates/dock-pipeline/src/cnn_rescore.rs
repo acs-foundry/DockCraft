@@ -178,7 +178,7 @@ pub fn compute_3way_consensus_kcal(
 ) -> (f64, f64) {
     let cnn_kcal = -1.364 * cnn_affinity_pk;
     let phys_kcal = match hyde_kcal {
-        Some(h) => consensus_affinity_kcal(vina_kcal, vina_kcal, h),
+        Some(h) => consensus_affinity_kcal(vina_kcal, h),
         None => vina_kcal,
     };
     let pose_penalty = if cnn_score < 0.35 {

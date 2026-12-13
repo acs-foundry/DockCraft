@@ -178,11 +178,7 @@ pub fn build_dockcraft_scene_bundle(
 
         if let Some(h) = p.hyde {
             hyde_kcal = Some(h.total_delta_g_kcal);
-            consensus = Some(consensus_affinity_kcal(
-                p.vina_kcal,
-                p.vina_kcal,
-                h.total_delta_g_kcal,
-            ));
+            consensus = Some(consensus_affinity_kcal(p.vina_kcal, h.total_delta_g_kcal));
             est_ki = Some(h.estimated_ki_nm);
             le = Some(h.ligand_efficiency);
             if let Some(ref pb) = h.posebusters {

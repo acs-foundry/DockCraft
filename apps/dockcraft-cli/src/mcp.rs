@@ -417,7 +417,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "run_lead_optimization",
-            "description": "Runs closed-loop 3D in-pocket lead optimization (substituent growth + optional ΔMIF selectivity + PoseBusters + Pareto ranking) inside read_root/write_root and optionally writes aligned congeneric series SDF & Markdown dossier.",
+            "description": "Runs closed-loop 3D in-pocket lead optimization (substituent growth + optional ΔMIF selectivity + 5-check geometric PoseBusters subset + Pareto ranking) inside read_root/write_root and optionally writes aligned congeneric series SDF & Markdown dossier.",
             "inputSchema": {
                 "type": "object",
                 "required": ["receptor_path", "ligand_path"],
@@ -516,7 +516,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "export_interactive_html",
-            "description": "Exports a self-contained XSS-safe interactive 3D HTML scientific dossier (Mol* WebGL + offline Canvas 3D fallback) uniting receptor, multi-pose ligand series, HYDE/PoseBusters, and optional selectivity/MD/FEP/PK JSONs inside write_root.",
+            "description": "Exports a self-contained XSS-safe interactive 3D HTML scientific dossier (Mol* WebGL + offline Canvas 3D fallback) uniting receptor, multi-pose ligand series, HYDE and 5-check geometric PoseBusters subset, and optional selectivity/MD/FEP/PK JSONs inside write_root.",
             "inputSchema": {
                 "type": "object",
                 "required": ["receptor_path", "ligand_path", "out_html_path"],

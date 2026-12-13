@@ -5,9 +5,10 @@ use std::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 use struct_core::{Molecule3D, cross3, ideal_bond_length};
 
-/// Built-in PoseBusters-equivalent physical and geometric pose validity audit
-/// (Buttenschoen et al. 2024 criteria: bond lengths, bond angles, aromatic ring flatness,
-/// internal steric clashes, and protein-ligand steric overlap).
+/// Built-in 5-check geometric subset of PoseBusters (~20 checks in Buttenschoen et al. 2024):
+/// bond lengths, bond angles, aromatic ring flatness, internal steric clashes, and
+/// protein-ligand steric overlap. Does not cover stereochemistry, valence/charge, or
+/// external energy/volume checks from the full PoseBusters suite.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PoseBustersReport {
     pub valid: bool,
@@ -91,7 +92,8 @@ fn is_within_3_bonds(mol: &Molecule3D, start: usize, target: usize) -> bool {
     false
 }
 
-/// Audits a docked ligand pose inside its receptor for PoseBusters-equivalent physical validity.
+/// Audits a docked ligand pose inside its receptor against a 5-check geometric subset of
+/// PoseBusters (~20 checks in the full suite).
 #[must_use]
 pub fn validate_pose_geometry(receptor: &Molecule3D, ligand: &Molecule3D) -> PoseBustersReport {
     // 1. Bond lengths vs ideal covalent length (tolerance +-0.30 A accommodates S=O, C-S, C#C, strained rings)
@@ -254,9 +256,12 @@ pub fn validate_pose_geometry(receptor: &Molecule3D, ligand: &Molecule3D) -> Pos
         fails.push(format!("prot_clash({min_prot_ratio:.2})"));
     }
     let summary = if valid {
-        "PASS (5/5 PoseBusters geometric checks)".to_string()
+        "PASS (5/5 geometric checks — subset of ~20 PoseBusters checks)".to_string()
     } else {
-        format!("FAIL: {}", fails.join(", "))
+        format!(
+            "FAIL (5-check PoseBusters geometric subset): {}",
+            fails.join(", ")
+        )
     };
 
     PoseBustersReport {

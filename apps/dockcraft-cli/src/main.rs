@@ -1974,11 +1974,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|p| {
                         let hyde_dg = score_pose_hyde(eval_rec, &p.molecule)
                             .map_or(p.affinity_kcal_mol, |h| h.total_delta_g_kcal);
-                        let cons = consensus_affinity_kcal(
-                            p.affinity_kcal_mol,
-                            p.affinity_kcal_mol,
-                            hyde_dg,
-                        );
+                        let cons = consensus_affinity_kcal(p.affinity_kcal_mol, hyde_dg);
                         (cons, p)
                     })
                     .collect();
@@ -2109,11 +2105,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let vina = score_complex(&rec, &lig, ScoringFunction::Vina);
                 let vinardo = score_complex(&rec, &lig, ScoringFunction::Vinardo);
                 let hybrid = score_complex(&rec, &lig, ScoringFunction::DockCraftHybrid);
-                let consensus = consensus_affinity_kcal(
-                    vina.total_affinity_kcal,
-                    vinardo.total_affinity_kcal,
-                    hyde.total_delta_g_kcal,
-                );
+                let consensus =
+                    consensus_affinity_kcal(vina.total_affinity_kcal, hyde.total_delta_g_kcal);
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&serde_json::json!({

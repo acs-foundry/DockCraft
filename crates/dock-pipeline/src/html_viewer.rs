@@ -180,7 +180,7 @@ pub fn build_interactive_html_dossier(
         let vinardo = score_complex(receptor, lig, ScoringFunction::Vinardo).total_affinity_kcal;
         let hyde_opt = score_pose_hyde(receptor, lig).ok();
         let hyde_dg = hyde_opt.as_ref().map_or(vina, |h| h.total_delta_g_kcal);
-        let cons_dg = consensus_affinity_kcal(vina, vinardo, hyde_dg);
+        let cons_dg = consensus_affinity_kcal(vina, hyde_dg);
         let pb = validate_pose_geometry(receptor, lig);
         let tors = analyze_torsions(lig);
         let sdf_single = write_sdf_3d(&[lig]);
@@ -670,7 +670,7 @@ const HTML_DOSSIER_JS: &str = r#"
 
   function renderPoseTab() {
     const p = D.poses[activeIdx];
-    const pbBadge = p.posebusters_valid ? '<span class="badge-ok">PoseBusters PASS</span>' : '<span class="badge-warn">PoseBusters WARN</span>';
+    const pbBadge = p.posebusters_valid ? '<span class="badge-ok">PB geom. subset 5/5 PASS</span>' : '<span class="badge-warn">PB geom. subset WARN</span>';
     const torBadge = p.torsion_red === 0 ? '<span class="badge-ok">0 Red Torsions</span>' : `<span class="badge-bad">${p.torsion_red} Red Torsions</span>`;
     let html = `<div class="kpi-grid">
       <div class="kpi"><div class="lbl">Consensus ΔG</div><div class="val">${fmt(p.consensus_kcal)} kcal/mol</div></div>

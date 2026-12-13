@@ -244,7 +244,7 @@ pub fn run_ensemble_docking(
                 let hyde_dg = score_pose_hyde(&er.receptor, &top_pose.molecule)
                     .map_or(vina_dg, |h| h.total_delta_g_kcal);
                 let eff_dg = if use_hyde_consensus {
-                    consensus_affinity_kcal(vina_dg, vina_dg, hyde_dg)
+                    consensus_affinity_kcal(vina_dg, hyde_dg)
                 } else {
                     vina_dg
                 };

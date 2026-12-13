@@ -66,7 +66,7 @@ pub struct AtomHydeScore {
 }
 
 /// Clean-room empirical SASA-desolvation, directional H-bond recovery, metal coordination,
-/// lipophilic burial, torsion strain, and PoseBusters geometric validation report.
+/// lipophilic burial, torsion strain, and 5-check geometric PoseBusters-subset report.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HydeReport {
     pub scoring_model: String,
@@ -84,9 +84,11 @@ pub struct HydeReport {
     pub posebusters: Option<PoseBustersReport>,
 }
 
-/// Calibrated consensus binding free energy combining Vina and directional HYDE v2.
+/// Empirical weighted consensus score combining Vina (`0.65`) and directional HYDE v2 (`0.35`).
+///
+/// The weights are heuristic (not globally calibrated across binding-affinity benchmarks).
 #[must_use]
-pub fn consensus_affinity_kcal(vina_kcal: f64, _vinardo_kcal: f64, hyde_kcal: f64) -> f64 {
+pub fn consensus_affinity_kcal(vina_kcal: f64, hyde_kcal: f64) -> f64 {
     0.65 * vina_kcal + 0.35 * hyde_kcal
 }
 
@@ -1770,6 +1772,7 @@ mod tests {
             let m = mutate_and_minimize_in_pocket(&rec, &lig, 1, preset)?;
             assert!(m.mutated_ligand.heavy_atom_count() >= 2);
         }
+        assert!((consensus_affinity_kcal(-10.0, -6.0) - (-8.6)).abs() < 1e-12);
         Ok(())
     }
 }

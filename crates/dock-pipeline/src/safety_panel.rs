@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use dock_engine::{DockingConfig, ScoringFunction, dock_ligand, score_complex};
+use dock_engine::{DockingConfig, ScoringFunction, dock_ligand};
 use hyde_scorer::{consensus_affinity_kcal, score_pose_hyde};
 use pocket_detect::GridBox;
 use rayon::prelude::*;
@@ -512,18 +512,9 @@ pub fn run_safety_panel_loaded(
                     match dock_ligand(&tgt.receptor, &lig.molecule, &tgt.grid_box, &dock_cfg) {
                         Ok(rep) => {
                             if let Some(p0) = rep.poses.first() {
-                                let vinardo = score_complex(
-                                    &tgt.receptor,
-                                    &p0.molecule,
-                                    ScoringFunction::Vinardo,
-                                );
                                 let hyde_dg = score_pose_hyde(&tgt.receptor, &p0.molecule)
                                     .map_or(p0.affinity_kcal_mol, |h| h.total_delta_g_kcal);
-                                let cons = consensus_affinity_kcal(
-                                    p0.affinity_kcal_mol,
-                                    vinardo.total_affinity_kcal,
-                                    hyde_dg,
-                                );
+                                let cons = consensus_affinity_kcal(p0.affinity_kcal_mol, hyde_dg);
                                 (p0.affinity_kcal_mol, cons, Some(p0.molecule.clone()))
                             } else {
                                 (0.0, 0.0, None)

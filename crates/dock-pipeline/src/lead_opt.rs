@@ -649,11 +649,9 @@ pub fn run_lead_optimization(
 
     // 1. Score parent baseline & optionally fetch SoM hints from AdmetCraft
     let parent_vina = score_complex(receptor, &parent, ScoringFunction::Vina).total_affinity_kcal;
-    let parent_vinardo =
-        score_complex(receptor, &parent, ScoringFunction::Vinardo).total_affinity_kcal;
     let parent_hyde =
         score_pose_hyde(receptor, &parent).map_or(parent_vina, |h| h.total_delta_g_kcal);
-    let parent_cons = consensus_affinity_kcal(parent_vina, parent_vinardo, parent_hyde);
+    let parent_cons = consensus_affinity_kcal(parent_vina, parent_hyde);
     let parent_pb = validate_pose_geometry(receptor, &parent).valid;
     let parent_tors_red = analyze_torsions(&parent).red_count;
 
@@ -706,9 +704,8 @@ pub fn run_lead_optimization(
             let tag = format!("{}_{}_{:?}", parent_name, vec.atom_label, preset);
             m.name = tag.clone();
             let vina = score_complex(receptor, &m, ScoringFunction::Vina).total_affinity_kcal;
-            let vinardo = score_complex(receptor, &m, ScoringFunction::Vinardo).total_affinity_kcal;
             let hyde = outcome.after_kcal;
-            let cons = consensus_affinity_kcal(vina, vinardo, hyde);
+            let cons = consensus_affinity_kcal(vina, hyde);
             // Drop severely clashing poses (> +3.0 kcal/mol worse than parent)
             if cons > parent_cons + 3.0 {
                 return None;

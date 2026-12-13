@@ -727,11 +727,7 @@ impl DockCraftApp {
                         .map(|p| {
                             let hyde_dg = score_pose_hyde(&eval_rec, &p.molecule)
                                 .map_or(p.affinity_kcal_mol, |h| h.total_delta_g_kcal);
-                            let cons = consensus_affinity_kcal(
-                                p.affinity_kcal_mol,
-                                p.affinity_kcal_mol,
-                                hyde_dg,
-                            );
+                            let cons = consensus_affinity_kcal(p.affinity_kcal_mol, hyde_dg);
                             (cons, p)
                         })
                         .collect();
@@ -2420,15 +2416,21 @@ impl DockCraftApp {
         if let Some(rep) = &self.hyde_report {
             if let Some(pb) = &rep.posebusters {
                 let (col, badge) = if pb.valid {
-                    (Color32::from_rgb(46, 204, 113), "PASS PoseBusters (5/5)")
+                    (
+                        Color32::from_rgb(46, 204, 113),
+                        "PASS PoseBusters geom. subset (5/5)",
+                    )
                 } else {
-                    (Color32::from_rgb(235, 77, 75), "WARN PoseBusters")
+                    (
+                        Color32::from_rgb(235, 77, 75),
+                        "WARN PoseBusters geom. subset",
+                    )
                 };
                 ui.colored_label(col, RichText::new(badge).strong())
                     .on_hover_text(&pb.summary);
             }
             let vina_v = self.vina_score_kcal.unwrap_or(rep.total_delta_g_kcal);
-            let cons = consensus_affinity_kcal(vina_v, vina_v, rep.total_delta_g_kcal);
+            let cons = consensus_affinity_kcal(vina_v, rep.total_delta_g_kcal);
             ui.label(format!(
                 "Vina: {:.2} | HYDE: {:.2} | Consenso: {:.2} kcal/mol",
                 vina_v, rep.total_delta_g_kcal, cons
@@ -3256,7 +3258,11 @@ impl eframe::App for DockCraftApp {
                                     &self.kb_target_query,
                                     self.kb_cache.active_context(),
                                 );
-                                render_kb_docking_brief(ui, &brief, AppAccent::DOCK_VIOLET.color32());
+                                render_kb_docking_brief(
+                                    ui,
+                                    &brief,
+                                    AppAccent::DOCK_VIOLET.color32(),
+                                );
                             });
                     });
                 });

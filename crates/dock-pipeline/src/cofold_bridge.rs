@@ -673,11 +673,10 @@ pub fn audit_cofold_prediction(
         let pb = validate_pose_geometry(&rec, lig);
         let tors = analyze_torsions(lig);
         let vina = score_complex(&rec, lig, ScoringFunction::Vina).total_affinity_kcal;
-        let vinardo = score_complex(&rec, lig, ScoringFunction::Vinardo).total_affinity_kcal;
         let hyde = score_pose_hyde(&rec, lig)
             .map(|h| h.total_delta_g_kcal)
             .unwrap_or(vina);
-        let cons = consensus_affinity_kcal(vina, vinardo, hyde);
+        let cons = consensus_affinity_kcal(vina, hyde);
 
         pb_valid = Some(pb.valid);
         torsion_red = Some(tors.red_count);
