@@ -669,6 +669,12 @@ enum Commands {
         /// Optional partner protein or peptide 1-letter sequence (chain B; supports peptide/biologic complexes)
         #[arg(long)]
         partner_sequence: Option<String>,
+        /// Optional RNA sequence (chain R; supports protein–RNA / Cas / Ago2 / aptamer co-folding)
+        #[arg(long)]
+        rna_seq: Option<String>,
+        /// Optional DNA sequence (chain D; supports protein–DNA / R-loop co-folding)
+        #[arg(long)]
+        dna_seq: Option<String>,
         /// Optional small-molecule ligand SMILES (chain L)
         #[arg(long)]
         ligand_smiles: Option<String>,
@@ -2358,6 +2364,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             receptor_pdb,
             sequence,
             partner_sequence,
+            rna_seq,
+            dna_seq,
             ligand_smiles,
             ion,
             reference_ligand,
@@ -2420,6 +2428,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 entities.push(CoFoldEntity::Protein {
                     chain_id: "P".to_string(),
                     sequence: pseq.trim().to_ascii_uppercase(),
+                });
+            }
+            if let Some(rseq) = rna_seq {
+                entities.push(CoFoldEntity::Rna {
+                    chain_id: "R".to_string(),
+                    sequence: rseq.trim().to_ascii_uppercase(),
+                });
+            }
+            if let Some(dseq) = dna_seq {
+                entities.push(CoFoldEntity::Dna {
+                    chain_id: "D".to_string(),
+                    sequence: dseq.trim().to_ascii_uppercase(),
                 });
             }
             if let Some(smi) = ligand_smiles {

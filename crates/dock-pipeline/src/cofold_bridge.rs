@@ -72,10 +72,12 @@ impl CoFoldBackend {
     }
 }
 
-/// Single molecular entity included in an AI co-folding job (protein, peptide, ligand, or ion/cofactor).
+/// Single molecular entity included in an AI co-folding job (protein, peptide, RNA, DNA, ligand, or ion/cofactor).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum CoFoldEntity {
     Protein { chain_id: String, sequence: String },
+    Rna { chain_id: String, sequence: String },
+    Dna { chain_id: String, sequence: String },
     LigandSmiles { chain_id: String, smiles: String },
     IonOrCcd { chain_id: String, ccd_code: String },
 }
@@ -297,6 +299,38 @@ impl CoFoldAuditReport {
         }
         md
     }
+
+    /// Emit a `craftbio-contract/1.0`-aligned prediction descriptor for opt-in Boltz-2 / Chai-1 runs
+    /// (`evidence_type="predicted"`, `calibration_status="uncalibrated_pending_wp02"`, in-silico guardrails).
+    #[must_use]
+    pub fn to_craftbio_contract_descriptor(&self) -> serde_json::Value {
+        serde_json::json!({
+            "schema_version": "craftbio-contract/1.0",
+            "kind": "evidence",
+            "source": {
+                "component": "dockcraft.cofold_bridge",
+                "version": env!("CARGO_PKG_VERSION"),
+                "layer": "external_app"
+            },
+            "evidence_type": "predicted",
+            "calibration_status": "uncalibrated_pending_wp02",
+            "uncertainty": {
+                "level": if self.dry_run { "unquantified" } else { "high" },
+                "summary": "Opt-in generative co-folding prediction audited by PoseBusters/HYDE; uncalibrated_pending_wp02 and cannot substitute for Gate G7 experimental structure/binding validation."
+            },
+            "guardrails": {
+                "in_silico_only": true,
+                "descriptor_only": true,
+                "purchasing_enabled": false,
+                "shipping_enabled": false,
+                "wet_execution_enabled": false,
+                "regulatory_submission_enabled": false,
+                "somatic_only": true,
+                "compliance_gate_verified": true
+            },
+            "payload": self
+        })
+    }
 }
 
 /// Converts a 3-letter standard (or Amber protonated) amino-acid residue name to 1-letter FASTA code.
@@ -400,6 +434,16 @@ pub fn render_boltz_yaml(entities: &[CoFoldEntity], predict_affinity: bool) -> S
                 let _ = writeln!(y, "      id: {chain_id}");
                 let _ = writeln!(y, "      sequence: {}", sanitize_sequence(sequence));
             }
+            CoFoldEntity::Rna { chain_id, sequence } => {
+                let _ = writeln!(y, "  - rna:");
+                let _ = writeln!(y, "      id: {chain_id}");
+                let _ = writeln!(y, "      sequence: {}", sanitize_sequence(sequence));
+            }
+            CoFoldEntity::Dna { chain_id, sequence } => {
+                let _ = writeln!(y, "  - dna:");
+                let _ = writeln!(y, "      id: {chain_id}");
+                let _ = writeln!(y, "      sequence: {}", sanitize_sequence(sequence));
+            }
             CoFoldEntity::LigandSmiles { chain_id, smiles } => {
                 if first_lig_chain.is_none() {
                     first_lig_chain = Some(chain_id.clone());
@@ -433,6 +477,20 @@ pub fn render_chai_fasta(entities: &[CoFoldEntity]) -> String {
                 let _ = writeln!(
                     fa,
                     ">protein|name=chain_{chain_id}\n{}",
+                    sanitize_sequence(sequence)
+                );
+            }
+            CoFoldEntity::Rna { chain_id, sequence } => {
+                let _ = writeln!(
+                    fa,
+                    ">rna|name=rna_{chain_id}\n{}",
+                    sanitize_sequence(sequence)
+                );
+            }
+            CoFoldEntity::Dna { chain_id, sequence } => {
+                let _ = writeln!(
+                    fa,
+                    ">dna|name=dna_{chain_id}\n{}",
                     sanitize_sequence(sequence)
                 );
             }
@@ -782,6 +840,10 @@ pub fn run_cofold_prediction(cfg: &CoFoldConfig) -> Result<CoFoldAuditReport, Co
             cfg.out_dir.join("cofold_report.json"),
             serde_json::to_string_pretty(&rep)?,
         )?;
+        std::fs::write(
+            cfg.out_dir.join("cofold_contract_envelope.json"),
+            serde_json::to_string_pretty(&rep.to_craftbio_contract_descriptor())?,
+        )?;
         std::fs::write(cfg.out_dir.join("cofold_report.md"), rep.render_markdown())?;
         return Ok(rep);
     }
@@ -888,29 +950,37 @@ pub fn emit_cofold_job_bundle(
         ));
     }
     let mut binder_chain: Option<String> = None;
-    let entities: Vec<CoFoldEntitySpec> = cfg
-        .entities
-        .iter()
-        .map(|ent| match ent {
-            CoFoldEntity::Protein { chain_id, sequence } => CoFoldEntitySpec::Protein {
-                chain_id: chain_id.clone(),
-                sequence: sequence.clone(),
-            },
+    let mut entities: Vec<CoFoldEntitySpec> = Vec::with_capacity(cfg.entities.len());
+    for ent in &cfg.entities {
+        match ent {
+            CoFoldEntity::Protein { chain_id, sequence } => {
+                entities.push(CoFoldEntitySpec::Protein {
+                    chain_id: chain_id.clone(),
+                    sequence: sequence.clone(),
+                });
+            }
+            CoFoldEntity::Rna { .. } | CoFoldEntity::Dna { .. } => {
+                return Err(CoFoldError::Setup(
+                    "remote craftbio-compute v2.5 job bundles support protein/ligand/ion entities only; use local `co-fold --dry-run` or native Boltz/Chai execution for RNA/DNA complexes".to_string(),
+                ));
+            }
             CoFoldEntity::LigandSmiles { chain_id, smiles } => {
                 if cfg.predict_affinity && binder_chain.is_none() {
                     binder_chain = Some(chain_id.clone());
                 }
-                CoFoldEntitySpec::LigandSmiles {
+                entities.push(CoFoldEntitySpec::LigandSmiles {
                     chain_id: chain_id.clone(),
                     smiles: smiles.clone(),
-                }
+                });
             }
-            CoFoldEntity::IonOrCcd { chain_id, ccd_code } => CoFoldEntitySpec::IonOrCcd {
-                chain_id: chain_id.clone(),
-                ccd_code: ccd_code.clone(),
-            },
-        })
-        .collect();
+            CoFoldEntity::IonOrCcd { chain_id, ccd_code } => {
+                entities.push(CoFoldEntitySpec::IonOrCcd {
+                    chain_id: chain_id.clone(),
+                    ccd_code: ccd_code.clone(),
+                });
+            }
+        }
+    }
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -1301,6 +1371,56 @@ mod manifest_injection_tests {
 
         let fasta = render_chai_fasta(&entities);
         assert!(fasta.contains("MKTAYIAKQRQISFVK"), "{fasta}");
+    }
+
+    #[test]
+    fn renders_protein_rna_and_dna_cofold_manifests_and_contract_descriptor() {
+        let entities = vec![
+            CoFoldEntity::Protein {
+                chain_id: "A".to_string(),
+                sequence: "MKTAYIAKQRQISFVK".to_string(),
+            },
+            CoFoldEntity::Rna {
+                chain_id: "R".to_string(),
+                sequence: "GGGCUUCGGCCC".to_string(),
+            },
+            CoFoldEntity::Dna {
+                chain_id: "D".to_string(),
+                sequence: "AGGTGATCTTCTGGATCCTG".to_string(),
+            },
+        ];
+        let yaml = render_boltz_yaml(&entities, false);
+        assert!(yaml.contains("- rna:\n      id: R\n      sequence: GGGCUUCGGCCC"));
+        assert!(yaml.contains("- dna:\n      id: D\n      sequence: AGGTGATCTTCTGGATCCTG"));
+
+        let fasta = render_chai_fasta(&entities);
+        assert!(fasta.contains(">rna|name=rna_R\nGGGCUUCGGCCC"));
+        assert!(fasta.contains(">dna|name=dna_D\nAGGTGATCTTCTGGATCCTG"));
+
+        let rep = CoFoldAuditReport {
+            job_name: "cas9_sgrna".to_string(),
+            backend: CoFoldBackend::Boltz,
+            dry_run: true,
+            entity_count: 3,
+            manifest_path: "cas9_sgrna.yaml".to_string(),
+            predicted_structure_path: None,
+            extracted_receptor_pdb: None,
+            extracted_ligand_sdf: None,
+            confidence: CoFoldConfidence::default(),
+            posebusters_valid: None,
+            torsion_red_alerts: None,
+            vina_dg_kcal: None,
+            hyde_dg_kcal: None,
+            consensus_dg_kcal: None,
+            reference_rmsd_a: None,
+            verdict: CoFoldVerdict::StagedDryRun,
+            elapsed_ms: 1,
+        };
+        let env = rep.to_craftbio_contract_descriptor();
+        assert_eq!(env["schema_version"], "craftbio-contract/1.0");
+        assert_eq!(env["evidence_type"], "predicted");
+        assert_eq!(env["calibration_status"], "uncalibrated_pending_wp02");
+        assert_eq!(env["guardrails"]["purchasing_enabled"], false);
     }
 }
 

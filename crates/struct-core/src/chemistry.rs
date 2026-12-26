@@ -30,6 +30,43 @@ fn is_water_res(res_name: &str) -> bool {
     )
 }
 
+/// Canonical RNA/DNA nucleotide residue names recognized for nucleic acid receptor/ligand typing.
+#[must_use]
+pub fn is_nucleic_residue(res_name: &str) -> bool {
+    matches!(
+        res_name.trim().to_ascii_uppercase().as_str(),
+        "A" | "C"
+            | "G"
+            | "U"
+            | "T"
+            | "DA"
+            | "DC"
+            | "DG"
+            | "DT"
+            | "DU"
+            | "RA"
+            | "RC"
+            | "RG"
+            | "RU"
+            | "ADE"
+            | "CYT"
+            | "GUA"
+            | "URA"
+            | "THY"
+    )
+}
+
+fn is_purine_residue(rn: &str) -> bool {
+    matches!(rn, "A" | "G" | "DA" | "DG" | "RA" | "RG" | "ADE" | "GUA")
+}
+
+fn is_pyrimidine_residue(rn: &str) -> bool {
+    matches!(
+        rn,
+        "C" | "U" | "T" | "DC" | "DT" | "DU" | "RC" | "RU" | "CYT" | "URA" | "THY"
+    )
+}
+
 /// Detect buried structural/bridging waters within `radius` Å of `center` that make at least
 /// `min_hbonds` polar contacts (2.3–3.5 Å) with receptor N/O atoms.
 #[must_use]
@@ -149,7 +186,14 @@ fn perceive_aromatic_residues_and_rings(mol: &mut Molecule3D) {
                     "CG" | "ND1" | "CD2" | "CE1" | "NE2"
                 )
         );
-        if is_prot_arom {
+        let is_nuc_arom = (is_purine_residue(&rn)
+            && matches!(
+                an.as_str(),
+                "N9" | "C8" | "N7" | "C5" | "C4" | "N3" | "C2" | "N1" | "C6"
+            ))
+            || (is_pyrimidine_residue(&rn)
+                && matches!(an.as_str(), "N1" | "C6" | "C5" | "C4" | "N3" | "C2"));
+        if is_prot_arom || is_nuc_arom {
             a.aromatic = true;
         }
     }
@@ -293,6 +337,23 @@ fn apply_ph74_protonation_and_polar_h(mol: &mut Molecule3D) {
         let rn = mol.atoms[i].res_name.trim().to_ascii_uppercase();
 
         if !mol.atoms[i].is_hetatm {
+            // Nucleic acid phosphodiester backbone formal charge (-1.0 e per phosphate at pH 7.4)
+            if is_nucleic_residue(&rn) {
+                if matches!(an.as_str(), "OP2" | "O2P") {
+                    mol.atoms[i].formal_charge = -1;
+                } else if an == "P" {
+                    let has_nonbridging_o = mol.adj[i].iter().any(|&(nb, _)| {
+                        matches!(
+                            mol.atoms[nb].name.trim().to_ascii_uppercase().as_str(),
+                            "OP1" | "OP2" | "O1P" | "O2P"
+                        )
+                    });
+                    if !has_nonbridging_o {
+                        mol.atoms[i].formal_charge = -1;
+                    }
+                }
+                continue;
+            }
             // Protein standard & PROPKA-assigned protonation states
             if matches!(
                 (rn.as_str(), an.as_str()),
@@ -406,10 +467,20 @@ fn apply_ph74_protonation_and_polar_h(mol: &mut Molecule3D) {
 
         let target_h = match el {
             "N" => {
-                if a.aromatic {
+                let rn = a.res_name.trim().to_ascii_uppercase();
+                let an = a.name.trim().to_ascii_uppercase();
+                if !a.is_hetatm && is_nucleic_residue(&rn) {
+                    // Canonical Watson-Crick & minor-groove nucleobase N donor/acceptor protonation
+                    match (rn.as_str(), an.as_str()) {
+                        ("A" | "DA" | "RA" | "ADE", "N6")
+                        | ("G" | "DG" | "RG" | "GUA", "N2")
+                        | ("C" | "DC" | "RC" | "CYT", "N4") => 2,
+                        ("G" | "DG" | "RG" | "GUA", "N1")
+                        | ("U" | "T" | "DT" | "DU" | "RU" | "URA" | "THY", "N3") => 1,
+                        _ => 0,
+                    }
+                } else if a.aromatic {
                     // Aromatic nitrogen: protein Trp/His or Kekulé pyrrole/indole/indazole/pyrimidone NH
-                    let rn = a.res_name.trim().to_ascii_uppercase();
-                    let an = a.name.trim().to_ascii_uppercase();
                     if (rn == "TRP" && an == "NE1")
                         || ((rn == "HIS" || rn == "HID") && an == "ND1")
                         || (rn == "HIE" && an == "NE2")
@@ -452,6 +523,9 @@ fn apply_ph74_protonation_and_polar_h(mol: &mut Molecule3D) {
                 let an = a.name.trim().to_ascii_uppercase();
                 if is_water_res(&rn) {
                     2
+                } else if !a.is_hetatm && is_nucleic_residue(&rn) {
+                    // Ribose 2'-OH is a minor-groove H-bond donor; phosphate OP1/OP2 & carbonyl O2/O4/O6 are acceptors
+                    if an == "O2'" { 1 } else { 0 }
                 } else if !a.is_hetatm
                     && ((rn == "ASH" && an == "OD1") || (rn == "GLH" && an == "OE1"))
                 {
@@ -2623,4 +2697,71 @@ pub fn randomize_torsions(mol: &mut Molecule3D, seed: u64) -> Vec<f64> {
         .collect();
     apply_torsion_angles(mol, &angles);
     angles
+}
+
+#[cfg(test)]
+mod nucleic_typing_tests {
+    use crate::formats::parse_pdb;
+
+    #[test]
+    fn nucleic_receptor_typing_assigns_phosphate_charge_aromaticity_and_minor_groove_hbonds()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Guanosine ribonucleotide with phosphate (OP1/OP2), ribose O2', and full purine ring
+        let pdb = "\
+ATOM      1  P     G A   1       9.400   0.000  -0.650  1.00 88.00           P
+ATOM      2  OP1   G A   1      10.520   0.000  -1.430  1.00 88.00           O
+ATOM      3  OP2   G A   1      10.520   0.000   0.130  1.00 88.00           O
+ATOM      4  O5'   G A   1       8.750   0.000  -0.200  1.00 88.00           O
+ATOM      5  C4'   G A   1       8.100   0.000   0.000  1.00 88.00           C
+ATOM      6  C2'   G A   1       6.800   0.600   0.300  1.00 88.00           C
+ATOM      7  O2'   G A   1       6.500   1.900   0.600  1.00 88.00           O
+ATOM      8  C1'   G A   1       5.400   0.000   0.000  1.00 88.00           C
+ATOM      9  N9    G A   1       3.930   0.000   0.000  1.00 88.00           N
+ATOM     10  C8    G A   1       3.190  -1.160   0.000  1.00 88.00           C
+ATOM     11  N7    G A   1       1.910  -0.840   0.000  1.00 88.00           N
+ATOM     12  C5    G A   1       1.810   0.540   0.000  1.00 88.00           C
+ATOM     13  C4    G A   1       3.070   1.060   0.000  1.00 88.00           C
+ATOM     14  N3    G A   1       3.290   2.380   0.000  1.00 88.00           N
+ATOM     15  C2    G A   1       2.190   3.130   0.000  1.00 88.00           C
+ATOM     16  N2    G A   1       2.370   4.450   0.000  1.00 88.00           N
+ATOM     17  N1    G A   1       0.950   2.660   0.000  1.00 88.00           N
+ATOM     18  C6    G A   1       0.690   1.320   0.000  1.00 88.00           C
+ATOM     19  O6    G A   1      -0.470   0.880   0.000  1.00 88.00           O
+END
+";
+        let mol = parse_pdb(pdb, true)?;
+        let find = |nm: &str| {
+            mol.atoms
+                .iter()
+                .find(|a| a.name.trim() == nm)
+                .ok_or_else(|| format!("missing atom {nm}"))
+        };
+
+        assert_eq!(find("OP2")?.formal_charge, -1);
+        assert!(find("OP2")?.h_acceptor);
+        assert!(find("N9")?.aromatic);
+        assert!(find("C6")?.aromatic);
+        assert!(
+            find("N2")?.h_donor,
+            "minor-groove G:N2 must be an H-bond donor"
+        );
+        assert!(
+            find("N1")?.h_donor,
+            "Watson-Crick G:N1 must be an H-bond donor"
+        );
+        assert!(find("O2'")?.h_donor, "ribose 2'-OH must be an H-bond donor");
+        assert!(
+            find("N3")?.h_acceptor,
+            "minor-groove G:N3 must be an H-bond acceptor"
+        );
+        assert!(
+            find("N7")?.h_acceptor,
+            "major-groove G:N7 must be an H-bond acceptor"
+        );
+        assert!(
+            find("O6")?.h_acceptor,
+            "carbonyl G:O6 must be an H-bond acceptor"
+        );
+        Ok(())
+    }
 }
