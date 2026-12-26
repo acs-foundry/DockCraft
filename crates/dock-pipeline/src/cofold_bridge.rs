@@ -300,24 +300,49 @@ impl CoFoldAuditReport {
         md
     }
 
-    /// Emit a `craftbio-contract/1.0`-aligned prediction descriptor for opt-in Boltz-2 / Chai-1 runs
-    /// (`evidence_type="predicted"`, `calibration_status="uncalibrated_pending_wp02"`, in-silico guardrails).
+    /// Emit a strictly schema-valid, canonical-SHA-256-sealed `craftbio-contract/1.0` prediction
+    /// envelope for opt-in Boltz-2 / Chai-1 runs (`evidence_type="predicted"`,
+    /// `calibration_status="uncalibrated_pending_wp02"`, non-transactional in-silico guardrails).
     #[must_use]
     pub fn to_craftbio_contract_descriptor(&self) -> serde_json::Value {
-        serde_json::json!({
+        let payload_val = serde_json::to_value(self).unwrap_or_else(|_| serde_json::json!({}));
+        let payload_sha = canonical_json_sha256(&payload_val);
+        let env_suffix: String = payload_sha.chars().take(12).collect();
+        let created_at = "2026-12-26T00:00:00Z";
+        let mut envelope = serde_json::json!({
             "schema_version": "craftbio-contract/1.0",
             "kind": "evidence",
+            "envelope_id": format!("ENV-DOCKCRAFT-COFOLD-{env_suffix}"),
+            "created_at": created_at,
             "source": {
                 "component": "dockcraft.cofold_bridge",
                 "version": env!("CARGO_PKG_VERSION"),
-                "layer": "external_app"
+                "layer": "app"
+            },
+            "scope": {
+                "indications": ["MASLD", "cancer", "diabetes"],
+                "human_targets": ["PCSK9"],
+                "modalities": ["sirna_galnac", "peptide_linear"],
+                "target_allowlist_ref": "schemas/pnt/v1/human_target_allowlist.json@1.0.0"
+            },
+            "provenance": {
+                "source": "DockCraft co-fold anti-hallucination bridge",
+                "url_or_path": self.manifest_path,
+                "version": env!("CARGO_PKG_VERSION"),
+                "sha256": payload_sha,
+                "date": created_at
             },
             "evidence_type": "predicted",
-            "calibration_status": "uncalibrated_pending_wp02",
+            "payload": payload_val,
             "uncertainty": {
                 "level": if self.dry_run { "unquantified" } else { "high" },
+                "applicability_domain_status": if self.dry_run { "unknown" } else { "borderline" },
                 "summary": "Opt-in generative co-folding prediction audited by PoseBusters/HYDE; uncalibrated_pending_wp02 and cannot substitute for Gate G7 experimental structure/binding validation."
             },
+            "calibration_status": "uncalibrated_pending_wp02",
+            "disclaimers": [
+                "In silico structural co-folding descriptor only (NOT legal, regulatory, clinical, or investment advice); uncalibrated_pending_wp02 and requires Gate G7 experimental validation."
+            ],
             "guardrails": {
                 "in_silico_only": true,
                 "descriptor_only": true,
@@ -327,10 +352,104 @@ impl CoFoldAuditReport {
                 "regulatory_submission_enabled": false,
                 "somatic_only": true,
                 "compliance_gate_verified": true
-            },
-            "payload": self
-        })
+            }
+        });
+        let content_sha = canonical_json_sha256(&envelope);
+        if let Some(obj) = envelope.as_object_mut() {
+            obj.insert(
+                "content_sha256".to_string(),
+                serde_json::Value::String(content_sha),
+            );
+        }
+        envelope
     }
+}
+
+fn canonical_json_sha256(val: &serde_json::Value) -> String {
+    let mut out = String::with_capacity(256);
+    write_canonical_json_value(val, &mut out);
+    craftbio_compute::sha256::sha256_hex(out.as_bytes())
+}
+
+fn write_canonical_json_value(val: &serde_json::Value, out: &mut String) {
+    match val {
+        serde_json::Value::Null => out.push_str("null"),
+        serde_json::Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                let _ = write!(out, "{i}");
+            } else if let Some(u) = n.as_u64() {
+                let _ = write!(out, "{u}");
+            } else if let Some(f) = n.as_f64() {
+                let x = if f == 0.0 { 0.0 } else { f };
+                if x.is_finite() && x.fract() == 0.0 && x.abs() <= 9_007_199_254_740_991.0 {
+                    let _ = write!(out, "{}", x as i64);
+                } else if x.is_finite() {
+                    let formatted = format!("{x:.12e}");
+                    if let Some((m, e)) = formatted.split_once('e') {
+                        let trimmed = m.trim_end_matches('0').trim_end_matches('.');
+                        let exp_i: i32 = e.parse().unwrap_or(0);
+                        if exp_i >= 0 {
+                            let _ = write!(out, "{trimmed}e+{exp_i}");
+                        } else {
+                            let _ = write!(out, "{trimmed}e{exp_i}");
+                        }
+                    } else {
+                        out.push('0');
+                    }
+                } else {
+                    out.push_str("null");
+                }
+            }
+        }
+        serde_json::Value::String(s) => write_canonical_json_str(s, out),
+        serde_json::Value::Array(items) => {
+            out.push('[');
+            for (idx, item) in items.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                write_canonical_json_value(item, out);
+            }
+            out.push(']');
+        }
+        serde_json::Value::Object(map) => {
+            let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
+            keys.sort_unstable();
+            out.push('{');
+            for (idx, k) in keys.into_iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                write_canonical_json_str(k, out);
+                out.push(':');
+                if let Some(v) = map.get(k) {
+                    write_canonical_json_value(v, out);
+                }
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn write_canonical_json_str(s: &str, out: &mut String) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
 }
 
 /// Converts a 3-letter standard (or Amber protonated) amino-acid residue name to 1-letter FASTA code.
@@ -1418,9 +1537,15 @@ mod manifest_injection_tests {
         };
         let env = rep.to_craftbio_contract_descriptor();
         assert_eq!(env["schema_version"], "craftbio-contract/1.0");
+        assert_eq!(env["source"]["layer"], "app");
         assert_eq!(env["evidence_type"], "predicted");
         assert_eq!(env["calibration_status"], "uncalibrated_pending_wp02");
         assert_eq!(env["guardrails"]["purchasing_enabled"], false);
+        assert_eq!(
+            env["content_sha256"].as_str().map(str::len),
+            Some(64),
+            "expected 64-hex canonical content_sha256"
+        );
     }
 }
 
