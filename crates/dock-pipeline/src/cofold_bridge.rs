@@ -999,8 +999,7 @@ pub fn run_cofold_prediction(cfg: &CoFoldConfig) -> Result<CoFoldAuditReport, Co
             break st;
         }
         if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+            dock_engine::proc::matar_arbol(&mut child);
             return Err(CoFoldError::TimedOut(cfg.timeout_s));
         }
         std::thread::sleep(Duration::from_millis(100));
