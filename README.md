@@ -1,4 +1,4 @@
-# DockCraft v1.1.0
+# DockCraft v1.2.0
 
 **100% Pure-Rust Commercial-Grade Receptor Preparation, Active-Site Blueprinting, Structural Selectivity (ΔMIF), Virtual Screening, Inverse-Docking Safety Panel, Closed-Loop Lead Optimization (`lead-opt`), Opt-In GPU MM/GBSA + Multi-Replicate MD + Alchemical RBFE/FEP & GNINA CNN Rescoring, Opt-In AI Co-Folding (`co-fold`: Boltz-2/Chai-1 + Anti-Hallucination Gate) & Self-Contained Interactive 3D HTML Dossier (`export-html`) Workstation** (`#![forbid(unsafe_code)]`, clean-room public algorithms).
 
@@ -20,7 +20,7 @@ DockCraft unifies rigorous receptor preparation & structural auditing (`prot-pre
    - **Commercial docking modes:** AutoDock4Zn-inspired catalytic metal coordination (`Zn/Mg/Fe/Mn/Ca` with Tier-2 warhead typing for sulfonamides, hydroxamates, carboxylates/phosphonates, thiols), structural bridging water detection & retention (`detect-waters`, `--keep-waters`, `--auto-waters`), pharmacophore sphere restraints (`--pharmacophore`, `--pharmacophore-file`), template core tethering, covalent warhead attachment (`--covalent`), flexible receptor sidechain rotamers (`--flex-residues`, `chi1`/`chi2`), and Vina+HYDE consensus reranking (`--rerank-hyde`).
    - **Pure literature scoring & virtual screening metrics:** `ScoringFunction::Vina` and `ScoringFunction::Vinardo` with the published weights, matching Official AutoDock Vina 1.2.7 to `r = 0.9875` / MAE `0.288 kcal/mol` (not bit-exact: the hydrophobic and H-bond ramps are C1-smooth rather than piecewise-linear, so the optimiser has a continuous gradient — see `vina.rs`), opt-in `ScoringFunction::DockCraftHybrid`, plus 8-descriptor Bickerton `QED`, Wildman-Crippen `cLogP`, `TPSA`, Lipinski/Veber/hERG/BBB, PAINS filters, `MPO`, `ROC AUC`, `BEDROC(α=20)`, `EF1%`, and `EF5%` (`dock-pipeline`).
 3. **Interactive 3D Pocket & SeeSAR-Style HYDE v2 Workstation (`hyde-scorer` + `dock-viewport` + `dockcraft`):**
-   - Hardware-accelerated `wgpu` 30 WGSL 3D viewport (`dock-viewport`) inside `eframe`/`egui` (`dockcraft`) following unified **Craft UI** conventions (`File | Edit | View | Docking | Apps`, visible `v1.1.0`, interactive **Site Blueprint (MIFs & Distances)** panel with live hotspot toggles & 3D directional vectors + exclusion spheres, native Open/Save/Export dialogs, on-demand **ChemCraft**, **AdmetCraft**, and **ChimeraX** handoff).
+   - Hardware-accelerated `wgpu` 30 WGSL 3D viewport (`dock-viewport`) inside `eframe`/`egui` (`dockcraft`) following unified **Craft UI** conventions (`File | Edit | View | Docking | Apps`, visible `v1.2.0`, interactive **Site Blueprint (MIFs & Distances)** panel with live hotspot toggles & 3D directional vectors + exclusion spheres, native Open/Save/Export dialogs, on-demand **ChemCraft**, **AdmetCraft**, and **ChimeraX** handoff).
    - **HYDE v2 empirical scoring & 5-check geometric PoseBusters-subset audit:** Pocket-shell SASA desolvation, 100% directional H-bond geometry (`D–H···A` angles), salt bridges, metal coordination, water bridges, $\pi\text{-}\pi$, cation-$\pi$, halogen bonds, honest $K_i$ bracket (`±1.2 kcal/mol`), built-in **5-check geometric subset of PoseBusters (~20 checks)** (`validate-pose`), and **SeeSAR-style torsion strain traffic-lights** (`Green / Yellow / Red`).
    - **Real-time 32-Group In-Pocket Inspirator:** Mutate any clicked atom across 32 medicinal-chemistry substituents & bioisosteres (Halogens, Polar/H-Bond, Lipophilic/Small Rings, Bioisosteres/Heterocycles incl. Tetrazole, Oxetane, Cyclopropyl, Pyridine, Morpholine, Sulfonamide) with instant in-pocket relaxation and $\Delta\Delta G$ feedback.
 
@@ -44,7 +44,7 @@ DockCraft unifies rigorous receptor preparation & structural auditing (`prot-pre
 ## Validation Status (historical, not reproduced in this version)
 
 > **Read this before the table below.** These figures were measured against **DockCraft v0.2.0**; this
-> repository is at v1.1.0 and they have **not been re-measured since**. The inputs, the comparison against
+> repository is at v1.2.0 and they have **not been re-measured since**. The inputs, the comparison against
 > AutoDock Vina 1.2.7 and the DUD-E sets are **not in this repository**: `tests/fixtures/` contains four
 > complexes (3PTB, 1HSG, 3ERT, 1STP), not the twenty-two listed.
 >

@@ -1728,7 +1728,7 @@ dependencies = [
 
 [[package]]
 name = "dock-engine"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "pocket-detect",
  "rand 0.8.8",
@@ -1741,7 +1741,7 @@ dependencies = [
 
 [[package]]
 name = "dock-pipeline"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "craftbio-compute",
  "craftbio-report",
@@ -1763,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "dock-viewport"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytemuck",
  "egui",
@@ -1777,7 +1777,7 @@ dependencies = [
 
 [[package]]
 name = "dockcraft"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "craftbio-kb",
  "craftbio-scene",
@@ -1798,7 +1798,7 @@ dependencies = [
 
 [[package]]
 name = "dockcraft-cli"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "clap",
  "craftbio-compute",
@@ -2676,7 +2676,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hyde-scorer"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "pocket-detect",
  "serde",
@@ -4254,7 +4254,7 @@ dependencies = [
 
 [[package]]
 name = "pharm-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dock-engine",
  "pocket-detect",
@@ -4403,7 +4403,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-detect"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rayon",
  "serde",
@@ -4535,7 +4535,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "prot-prep"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dock-engine",
  "dock-pipeline",
@@ -5241,7 +5241,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "struct-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -6659,7 +6659,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "xxhash-rust"
