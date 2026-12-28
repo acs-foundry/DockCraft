@@ -9,9 +9,16 @@
 //! Frente a un `Command::output()` pelado, aquí además se drenan `stdout` y `stderr` en hilos
 //! aparte: si el hijo llena el búfer de la tubería mientras nadie lee, se queda bloqueado
 //! escribiendo y el plazo nunca llegaría a comprobarse.
+//!
+//! Al vencer el plazo se mata el proceso **y todos sus descendientes** (en Linux, recorriendo
+//! `/proc`; fuera de Linux, solo al hijo directo). Un `sh -c "orden; otra"` crea un nieto que
+//! hereda las tuberías: matar solo a `sh` lo dejaría vivo y con ellas abiertas. Los hilos
+//! lectores nunca se esperan sin límite: el plazo se cumple aunque algo siga reteniendo una
+//! tubería, y entonces se devuelve `TimedOut`.
 
 use std::io::{self, Read};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// Sondas de disponibilidad (`--version` y similares). Si no responde en segundos, está rota.
@@ -23,8 +30,69 @@ pub const RESCORE_TIMEOUT_S: u64 = 1_800;
 /// Dinámica molecular en OpenMM: puede durar horas; es el techo de `craftbio-compute`.
 pub const MD_TIMEOUT_S: u64 = 86_400;
 
-/// Ejecuta `cmd` y devuelve su salida, matando el proceso si agota el plazo.
+/// Descendientes (hijos, nietos…) de `raiz` según `/proc/<pid>/stat`, sin incluirla a ella.
+#[cfg(target_os = "linux")]
+fn descendientes(raiz: u32) -> Vec<u32> {
+    let mut hijos_de: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+    if let Ok(dir) = std::fs::read_dir("/proc") {
+        for ent in dir.flatten() {
+            let Some(pid) = ent.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else {
+                continue;
+            };
+            let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+                continue;
+            };
+            // `pid (comm) estado ppid …`: `comm` puede llevar espacios y paréntesis.
+            let ppid = stat
+                .rsplit_once(')')
+                .and_then(|(_, r)| r.split_whitespace().nth(1))
+                .and_then(|p| p.parse::<u32>().ok());
+            if let Some(ppid) = ppid {
+                hijos_de.entry(ppid).or_default().push(pid);
+            }
+        }
+    }
+    let mut todos = Vec::new();
+    let mut pendientes = vec![raiz];
+    while let Some(p) = pendientes.pop() {
+        for &h in hijos_de.get(&p).into_iter().flatten() {
+            todos.push(h);
+            pendientes.push(h);
+        }
+    }
+    todos
+}
+
+/// Mata a `child` y a todos sus descendientes. En Linux reúne los descendientes **antes** de
+/// matar al padre (después quedarían reparentados y no habría cómo hallarlos) y repite la
+/// recogida hasta que no aparecen nuevos, con un tope de vueltas por si algo se reproduce.
+pub fn matar_arbol(child: &mut Child) {
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::process::{Pid, Signal, kill_process};
+        let mut vistos = std::collections::HashSet::new();
+        for _ in 0..10 {
+            let nuevos: Vec<u32> = descendientes(child.id())
+                .into_iter()
+                .filter(|p| vistos.insert(*p))
+                .collect();
+            if nuevos.is_empty() {
+                break;
+            }
+            for p in nuevos {
+                if let Some(pid) = i32::try_from(p).ok().and_then(Pid::from_raw) {
+                    let _ = kill_process(pid, Signal::KILL);
+                }
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Ejecuta `cmd` y devuelve su salida, matando el proceso y sus descendientes si agota el plazo.
 ///
+/// También vence si el hijo acaba pero algún descendiente sigue reteniendo `stdout`/`stderr`.
 /// Devuelve `io::ErrorKind::TimedOut` cuando vence, con el nombre del programa y los segundos
 /// concedidos, para que el mensaje diga qué se quedó colgado.
 pub fn output_with_timeout(cmd: &mut Command, timeout: Duration) -> io::Result<Output> {
@@ -35,46 +103,55 @@ pub fn output_with_timeout(cmd: &mut Command, timeout: Duration) -> io::Result<O
     let mut child = cmd.spawn()?;
 
     // Drenar las tuberías en paralelo: si no, un hijo hablador se bloquea al llenarlas.
-    let mut salida = child.stdout.take();
-    let mut error = child.stderr.take();
-    let hilo_salida = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(s) = salida.as_mut() {
-            let _ = s.read_to_end(&mut buf);
-        }
-        buf
-    });
-    let hilo_error = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(s) = error.as_mut() {
-            let _ = s.read_to_end(&mut buf);
-        }
-        buf
-    });
+    let salida = child.stdout.take();
+    let error = child.stderr.take();
+    let (tx, rx) = mpsc::channel();
+    let lector = |mut tuberia: Option<Box<dyn Read + Send>>, es_salida: bool| {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(t) = tuberia.as_mut() {
+                let _ = t.read_to_end(&mut buf);
+            }
+            let _ = tx.send((es_salida, buf));
+        });
+    };
+    lector(salida.map(|s| Box::new(s) as _), true);
+    lector(error.map(|s| Box::new(s) as _), false);
+    drop(tx);
 
     let vencimiento = Instant::now() + timeout;
+    let vencido = || {
+        io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!(
+                "{programa} superó el plazo de {} s y se ha terminado",
+                timeout.as_secs()
+            ),
+        )
+    };
     let status = loop {
         if let Some(st) = child.try_wait()? {
             break st;
         }
         if Instant::now() >= vencimiento {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = hilo_salida.join();
-            let _ = hilo_error.join();
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                format!(
-                    "{programa} superó el plazo de {} s y se ha terminado",
-                    timeout.as_secs()
-                ),
-            ));
+            matar_arbol(&mut child);
+            return Err(vencido());
         }
         std::thread::sleep(Duration::from_millis(50));
     };
 
-    let stdout = hilo_salida.join().unwrap_or_default();
-    let stderr = hilo_error.join().unwrap_or_default();
+    // El hijo ya acabó, pero un descendiente puede seguir con las tuberías abiertas: se espera
+    // a los lectores solo hasta el vencimiento.
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    for _ in 0..2 {
+        let resto = vencimiento.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(resto) {
+            Ok((true, b)) => stdout = b,
+            Ok((false, b)) => stderr = b,
+            Err(_) => return Err(vencido()),
+        }
+    }
     Ok(Output {
         status,
         stdout,
@@ -116,6 +193,96 @@ mod tests {
         assert!(err.to_string().contains("plazo"));
         // No espera a que el proceso acabe solo: lo mata.
         assert!(inicio.elapsed() < Duration::from_secs(5));
+        Ok(())
+    }
+
+    /// Fichero temporal con el pid del nieto; se borra al soltarlo.
+    struct PidFile(std::path::PathBuf);
+    impl PidFile {
+        fn nuevo(etiqueta: &str) -> Self {
+            Self(std::env::temp_dir().join(format!(
+                "dock-engine-proc-{etiqueta}-{}.pid",
+                std::process::id()
+            )))
+        }
+        fn pid(&self) -> Result<u32, Box<dyn std::error::Error>> {
+            Ok(std::fs::read_to_string(&self.0)?.trim().parse()?)
+        }
+    }
+    impl Drop for PidFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    /// Vivo = existe en /proc y no es zombi.
+    fn vivo(pid: u32) -> bool {
+        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(s) => s
+                .rsplit(')')
+                .next()
+                .map(str::trim_start)
+                .is_some_and(|r| !r.starts_with('Z')),
+            Err(_) => false,
+        }
+    }
+
+    fn espera_a_que_muera(pid: u32) -> bool {
+        for _ in 0..40 {
+            if !vivo(pid) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    #[test]
+    fn mata_tambien_al_nieto_que_retiene_las_tuberias() -> R {
+        let pf = PidFile::nuevo("nieto");
+        // `sleep 30 &` + `wait`: el nieto existe siempre, sea `sh` dash o bash.
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c")
+            .arg(format!("sleep 30 & echo $! > '{}'; wait", pf.0.display()));
+        let inicio = Instant::now();
+        let Err(err) = output_with_timeout(&mut cmd, Duration::from_millis(500)) else {
+            return Err("debería haber vencido el plazo".into());
+        };
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+        assert!(inicio.elapsed() < Duration::from_secs(5));
+        let nieto = pf.pid()?;
+        let muerto = espera_a_que_muera(nieto);
+        if !muerto {
+            let _ = Command::new("kill")
+                .arg("-9")
+                .arg(nieto.to_string())
+                .status();
+        }
+        assert!(muerto, "el nieto {nieto} sigue vivo");
+        Ok(())
+    }
+
+    #[test]
+    fn el_plazo_se_cumple_si_el_hijo_acaba_y_un_nieto_retiene_la_tuberia() -> R {
+        let pf = PidFile::nuevo("retiene");
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c")
+            .arg(format!("sleep 30 & echo $! > '{}'", pf.0.display()));
+        let inicio = Instant::now();
+        let res = output_with_timeout(&mut cmd, Duration::from_millis(500));
+        let tardanza = inicio.elapsed();
+        // Limpieza antes de afirmar: el nieto quedó huérfano y no lo alcanza el corte.
+        if let Ok(nieto) = pf.pid() {
+            let _ = Command::new("kill")
+                .arg("-9")
+                .arg(nieto.to_string())
+                .status();
+        }
+        let Err(err) = res else {
+            return Err("debería haber vencido el plazo".into());
+        };
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+        assert!(tardanza < Duration::from_secs(5), "tardó {tardanza:?}");
         Ok(())
     }
 
